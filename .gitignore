@@ -1,0 +1,47 @@
+# Local/internal workspace files
+.ref/
+.vibe/
+.docs/
+docs/
+.vibeignore
+
+# Local Cargo patch config (machine-specific paths; never commit)
+.cargo/config.toml
+
+# Rust build artifacts
+target/
+Cargo.lock
+
+# Runtime data
+*.db
+*.sqlite
+*.sqlite3
+*.zip
+*.tar
+*.tar.gz
+snapshots/
+backups/
+
+# Environment and secrets
+.env
+.env.*
+*.pem
+*.key
+*.secret
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+tmp/
+temp/
+.cache/
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~

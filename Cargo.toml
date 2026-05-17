@@ -1,0 +1,39 @@
+[package]
+name        = "vv"
+version     = "0.1.0"
+edition     = "2021"
+authors     = ["v-cli"]
+description = "VibeVersion (vv) - Zero-friction version management for any project"
+license     = "Apache-2.0"
+repository  = "https://github.com/v-cli/vv"
+default-run = "vibeversion"
+
+[[bin]]
+name = "vibeversion"
+path = "src/bin/vibeversion.rs"
+
+[[bin]]
+name = "vv"
+path = "src/main.rs"
+
+[dependencies]
+vibe-core = { path = "../vibe-core" }
+tokio     = { version = "1", features = ["full"] }
+clap      = { version = "4", features = ["derive"] }
+serde     = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml      = "0.8"
+anyhow    = "1"
+thiserror = "1"
+tracing   = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+chrono    = { version = "0.4", features = ["serde"] }
+dirs      = "5"
+walkdir   = "2"
+zip       = "2.2"
+md-5      = "0.10"
+reqwest   = { version = "0.12", features = ["json"] }
+hex       = "0.4"
+dunce     = "1"
+dialoguer = "0.11"
+regex     = "1"
