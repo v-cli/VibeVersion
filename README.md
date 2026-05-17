@@ -1,4 +1,4 @@
-# VibeVersion (vv / vibeversion)
+# VibeVersion (vv)
 
 Zero-friction version management for any project — snapshot, compare, and track file changes without the overhead of a full VCS.
 
