@@ -1,139 +1,68 @@
 # VibeVersion (vv)
 
-Zero-friction version management for any project — snapshot, compare, and track file changes without the overhead of a full VCS.
+VibeVersion saves and restores project versions as self-contained ZIP archives outside the project. It does not require Git or write snapshot contents back into the project.
 
-## Features
+## Installation and development
 
-- **Version snapshots**: Record the state of your project at any point with `vv snap`
-- **File hashing**: Blake2b-128 content-addressed file tracking
-- **ZIP archiving**: Compressed snapshot archives with per-file integrity verification
-- **Diff comparison**: Compare any two snapshots to see added/modified/removed files
-- **`.vibeignore` support**: Unified ignore rules shared across the Vibe ecosystem
-- **Configuration**: Project-level and global TOML configuration via `vibe-core`
+Once the release is published, install both `vv` and `vibeversion` with:
 
-## Quick Start
+```sh
+cargo install vibeversion --version 0.2.0-alpha.6 --locked
+vv --version
+```
 
-```bash
-# Initialize vv in your project
+The manifest uses the registry version of `vibe-core`. For development in the family checkout before publication, select the sibling source explicitly:
+
+```sh
+cargo --config ../.cargo/local-cores.toml test --locked
+```
+
+## Save and restore
+
+```sh
 vv init
-
-# Record a snapshot
-vv snap --tag v1.0.0 --message "Initial release"
-
-# List recorded snapshots
+vv save --message "Before the upgrade"
 vv list
-
-# Show snapshot details
-vv show v1.0.0
-
-# Compare two versions
-vv diff v1.0.0 v1.1.0
-
-# Manage configuration
-vv config show
-vv config set snapshot_dir .vibe/vv/snapshots
+vv restore <version> --dir ../restored-project
 ```
 
-`vibeversion` is also installed as the long, collision-resistant command name and supports the same subcommands as `vv`.
+`vv snap` uses the same workflow as `vv save`. Saving previews the selected scope before confirmation. For unattended local use, explicitly approve the scope and supply a message and `--no-hooks` to prevent AI message generation and hooks:
 
-## Architecture
-
-VibeVersion is part of the **Vibe Ecosystem** and shares core infrastructure with other tools via [`vibe-core`](https://github.com/v-cli/vibe-core):
-
-| Shared Module | Purpose |
-|---|---|
-| `vibe_core::ui` | Unified terminal UI (CliUi, spinner, panels, tables) |
-| `vibe_core::config` | Configuration management (ConfigManager, paths) |
-| `vibe_core::ignore` | `.vibeignore` rule engine with globset matching |
-
-## Configuration
-
-### Project-level
-
-```
-.vibe/vv/config.toml      # Per-project snapshot settings
-.vibe/vv/versions.json     # Snapshot history
-.vibe/vv/snapshots/        # ZIP snapshot archives
+```sh
+vv save --message "Local backup" --no-hooks --yes
 ```
 
-### Global
+Without an explicit message, configured AI may receive filenames and a change summary. Without `--dir`, restore creates a sibling directory named `<project>_restored_<version>`. Restore accepts only a new or empty directory, checks the archive contents before publishing the output, and does not merge, overwrite files, execute hooks, or install dependencies. A standalone archive can be restored without the original project or index:
 
-```
-~/.config/vibe/vv.toml     # Global vv settings
-```
-
-### Environment Variables
-
-| Variable | Purpose |
-|---|---|
-| `VV_UI_EMOJI` | Enable/disable emoji (1/0) |
-| `VV_UI_COLOR` | Enable/disable color (1/0) |
-| `VIBE_UI_EMOJI` | Global emoji toggle (lower priority) |
-| `VIBE_UI_COLOR` | Global color toggle (lower priority) |
-
-## Installation & Updating
-
-To install or update `vv` locally, you can use Cargo. Because the `vibe-core` dependency might only be available locally during early development, the `Cargo.toml` is configured to use the local path by default.
-
-```bash
-# Compile and install (or force update) the `vv` and `vibeversion` commands globally
-cargo install --path . --force
+```sh
+vv restore --archive <archive.zip> --dir ../restored-project
 ```
 
-## Local vs. Remote `vibe-core` Configuration
+## Where versions live
 
-Rust's `cargo install` command ignores local patch files like `.cargo/config.toml` by design. Furthermore, `Cargo.toml` does not allow specifying both a `git` and `path` source simultaneously.
+Each project has its own `<name>--<UUID>` directory under the external archive root, which defaults to `Documents/VibeVersions`. To override it, set `VV_ARCHIVE_ROOT`, the project archive setting, or the global archive setting, in that order. The archive root cannot be inside the project. Changing this setting does not move existing archives.
 
-The dependency is therefore managed directly in `Cargo.toml`:
+- `.v-cli/vv/project.json` identifies the project. Keep it when moving or renaming a project. A copy with the same ID shares the same archive history; for a separate history, remove the metadata from the **copy** before initializing it.
+- `index.json` is a rebuildable cache. The ZIP is the source of truth and contains `manifest.json` and `files/`, including file sizes, SHA-256 digests, and executable markers.
+- A successful save writes the version to the project's `VERSION`. An explicit `--tag` selects the version; otherwise the tool uses `VERSION` or generates a `YYYY.MM.DD.NN` tag. Date tags increment within a day; custom tags are not automatically bumped.
+- Saving publishes a verified ZIP before updating the index and local `VERSION`. If a later step fails, the existing ZIP can still be recovered; inspect the result before trying another save.
 
-**Option 1: local path (current default for local development)**
-While `vibe-core` is developed as a sibling repository, `Cargo.toml` points to the relative path:
-```toml
-[dependencies]
-vibe-core = { path = "../vibe-core" }
-```
-This keeps `cargo install --path . --force` working for local builds.
-
-**Option 2: remote GitHub tag (for published releases or remote builds)**
-After `vibe-core` is pushed and tagged, update `Cargo.toml` to use the remote Git tag:
-```toml
-[dependencies]
-vibe-core = { git = "https://github.com/v-cli/vibe-core", tag = "v0.1.0" }
+```sh
+vv list --rescan                 # Rebuild the index from ZIP manifests
+vv projects                     # Discover archived projects
+vv list --store <project-store> --rescan
+vv delete v1.0.0                 # Remove one local archive after confirmation
+vv clean --keep 10               # Keep the ten newest local versions
 ```
 
-## Uninstallation
+`vv list` reports availability, not full integrity. Archiving honors `.v-cli-ignore` and does not capture Git history, symlinks, empty directories, ACLs, or extended attributes. Old `versions.json` and directory snapshots are not migrated automatically. Archives are full copies, not increments, and are not encrypted. SHA-256 detects inconsistent content but does not authenticate the source.
 
-```bash
-# Package name is still `vv`; uninstalling it removes both installed commands.
-cargo uninstall vv
-```
+## Optional cloud copies and hooks
 
-## Local Development
+The tool can copy completed archives into a configured local cloud sync folder. A successful copy does not prove that the cloud provider finished uploading it, and deleting a local archive does not explicitly delete an independent copy. Check whether your system already redirects Documents into cloud storage.
 
-### Prerequisites
-
-- Rust 1.75+
-- Clone `vibe-core` adjacent to this repo
-
-### Setup
-
-```bash
-# Clone the unified workspace, then enter this module
-git clone <repo-url> _v-cli_
-cd _v-cli_/VibeVersion
-
-# vibe-core is resolved from the sibling path declared in Cargo.toml:
-# vibe-core = { path = "../vibe-core" }
-
-# Run directly without installing (defaults to the `vibeversion` binary)
-cargo run -- init
-cargo run -- snap
-
-# Or run a specific binary explicitly
-cargo run --bin vv -- init
-cargo run --bin vibeversion -- init
-```
+An optional `after-save` hook runs after the local archive is published; `--no-hooks` disables it. `VV_SNAPSHOT_PATH` and `VV_ARCHIVE_PATH` identify the ZIP, `VV_SNAPSHOT_FORMAT` is `zip`, and `VV_SNAPSHOTS_DIR` identifies the external project store. Restore does not automatically run `after-restore` hooks.
 
 ## License
 
-Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE).

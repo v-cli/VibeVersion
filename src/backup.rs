@@ -1,99 +1,41 @@
-//! Backup management: local Documents backup + cloud sync.
-//!
-//! Mirrors the Python vv/cloud.py module with three-tier backup:
-//! 1. Project `.vibe/vv/snapshots/`
-//! 2. Local Documents/vibe-version/{project}/
-//! 3. Cloud drive Documents/vibe-version/{project}/
+//! External ZIP archive root and optional cloud-sync-folder copies.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 
 /// Application name used in backup directory structure.
-pub const APP_NAME: &str = "vibe-version";
+pub const APP_NAME: &str = "VibeVersions";
 
 /// Resolve version ID from VERSION file or generate default.
-pub fn resolve_version_id(project_root: &Path, store: &crate::snapshot::SnapshotStore) -> String {
+pub fn resolve_version_id(
+    project_root: &Path,
+    store: &crate::snapshot::SnapshotStore,
+) -> Result<String> {
     use chrono::Local;
     use regex::Regex;
 
-    let version_path = project_root.join("VERSION");
     let today = Local::now().format("%Y.%m.%d.").to_string();
-
-    if let Ok(content) = std::fs::read_to_string(&version_path) {
-        let ver = content.trim();
-        if !ver.is_empty() {
-            // Check if it's a daily version format (YYYY.MM.DD.NN)
-            let daily_re = Regex::new(r"^\d{4}\.\d{2}\.\d{2}\.\d{2}$").unwrap();
-            if daily_re.is_match(ver) {
-                // If not today's date, generate new version for today
-                if !ver.starts_with(&today) {
-                    let count = store
-                        .snapshots
-                        .iter()
-                        .filter(|s| s.id.starts_with(&today))
-                        .count();
-                    let new_id = format!("{}{:02}", today, count + 1);
-                    // Update VERSION file
-                    std::fs::write(&version_path, format!("{}\n", new_id)).ok();
-                    return new_id;
-                }
-                // Same day, check if version already exists and increment
-                if store.find_by_id(ver).is_some() {
-                    let count = store
-                        .snapshots
-                        .iter()
-                        .filter(|s| s.id.starts_with(&today))
-                        .count();
-                    let new_id = format!("{}{:02}", today, count + 1);
-                    std::fs::write(&version_path, format!("{}\n", new_id)).ok();
-                    return new_id;
-                }
-                return ver.to_string();
-            }
-            // Custom version format, use as-is
-            return ver.to_string();
+    if let Some(content) = crate::version_file::VersionUpdate::current(project_root)? {
+        let version = content.trim();
+        let daily = Regex::new(r"^\d{4}\.\d{2}\.\d{2}\.\d+$").unwrap();
+        if !version.is_empty()
+            && (!daily.is_match(version)
+                || (version.starts_with(&today) && store.find_by_id(version).is_none()))
+        {
+            return Ok(version.to_string());
         }
     }
-
-    // Generate new daily version
-    let count = store
+    let next = store
         .snapshots
         .iter()
-        .filter(|s| s.id.starts_with(&today))
-        .count();
-    let new_id = format!("{}{:02}", today, count + 1);
-    std::fs::write(&version_path, format!("{}\n", new_id)).ok();
-    new_id
-}
-
-/// Extract folder name at specified level from project path.
-/// Level 0: project folder (for example, VibeCommand)
-/// Level 1: workspace folder (for example, _v-cli_)
-/// Level 2: parent folder (for example, _DevOps_)
-pub fn get_folder_name_at_level(project_root: &Path, level: u8) -> String {
-    let components: Vec<_> = project_root.components().collect();
-    if components.is_empty() {
-        return "unknown".to_string();
-    }
-
-    let idx = components.len().saturating_sub(1 + level as usize);
-    components
-        .get(idx)
-        .and_then(|c| c.as_os_str().to_str())
-        .unwrap_or("unknown")
-        .to_string()
-}
-
-/// Get backup level from project config.
-fn get_backup_level(project_root: &Path) -> u8 {
-    let manager = vibe_core::config::ConfigManager::new("vv");
-    if let Ok(Some(cfg)) = manager.load_merged::<crate::config::VvConfig>(Some(project_root)) {
-        cfg.backup_level
-    } else {
-        0
-    }
+        .filter_map(|s| s.id.strip_prefix(&today)?.parse::<u64>().ok())
+        .max()
+        .unwrap_or(0)
+        .checked_add(1)
+        .ok_or_else(|| anyhow::anyhow!("Daily version counter overflow"))?;
+    // Resolution is read-only; VERSION is published only after the local archive succeeds.
+    Ok(format!("{today}{next:02}"))
 }
 
 /// Cloud drive candidates: (display_name, candidate_paths)
@@ -207,6 +149,9 @@ pub fn default_local_backup_root() -> PathBuf {
 
 /// Resolve the local backup root from config or default.
 pub fn resolve_local_backup_root(config: &BackupConfig) -> PathBuf {
+    if let Some(path) = std::env::var_os("VV_ARCHIVE_ROOT") {
+        return PathBuf::from(path);
+    }
     if let Some(ref path) = config.local_backup_path {
         if !path.is_empty() {
             return normalize_path(&PathBuf::from(path));
@@ -220,7 +165,7 @@ pub fn resolve_cloud_backup_root(cloud_root: &Path) -> PathBuf {
     let name = cloud_root
         .file_name()
         .map(|n| n.to_string_lossy().to_lowercase());
-    if name.as_deref() == Some(APP_NAME) {
+    if name.as_deref() == Some("vibeversions") {
         return cloud_root.to_path_buf();
     }
     if name.as_deref() == Some("documents") {
@@ -254,7 +199,7 @@ pub fn sanitize_for_filename(value: &str) -> String {
             }
         })
         .collect();
-    let trimmed = safe.trim_matches('_').to_string();
+    let trimmed: String = safe.trim_matches(['_', '.']).chars().take(40).collect();
     if trimmed.is_empty() {
         "project".to_string()
     } else {
@@ -262,44 +207,44 @@ pub fn sanitize_for_filename(value: &str) -> String {
     }
 }
 
-/// Copy a zip file to the local backup directory with configured level folder name.
-pub fn sync_to_local(
-    zip_path: &Path,
-    project_root: &Path,
-    _version_id: &str,
-    local_root: &Path,
-) -> Result<PathBuf> {
-    let level = get_backup_level(project_root);
-    let folder_name = get_folder_name_at_level(project_root, level);
-
-    let dest_dir = normalize_path(local_root).join(&folder_name);
-    std::fs::create_dir_all(&dest_dir)
-        .with_context(|| format!("Failed to create local backup dir: {}", dest_dir.display()))?;
-    let dest = dest_dir.join(zip_path.file_name().unwrap_or_default());
-    std::fs::copy(zip_path, &dest)
-        .with_context(|| format!("Failed to copy to local backup: {}", dest.display()))?;
-    Ok(dest)
-}
-
-/// Copy a zip file to the cloud backup directory with configured level folder name.
+/// Copy the completed ZIP byte-for-byte to an explicitly configured sync folder.
+/// This does not verify upload to the cloud and never deletes remote copies.
 pub fn sync_to_cloud(
-    zip_path: &Path,
+    archive: &Path,
+    snapshot: &crate::snapshot::Snapshot,
     project_root: &Path,
-    _version_id: &str,
     cloud_root: &Path,
 ) -> Result<PathBuf> {
-    let level = get_backup_level(project_root);
-    let folder_name = get_folder_name_at_level(project_root, level);
-
-    let backup_root = resolve_cloud_backup_root(cloud_root);
-    let dest_dir = backup_root.join(&folder_name);
-
-    std::fs::create_dir_all(&dest_dir)
-        .with_context(|| format!("Failed to create cloud backup dir: {}", dest_dir.display()))?;
-    let dest = dest_dir.join(zip_path.file_name().unwrap_or_default());
-    std::fs::copy(zip_path, &dest)
-        .with_context(|| format!("Failed to copy to cloud backup: {}", dest.display()))?;
-    Ok(dest)
+    use std::io::Write;
+    anyhow::ensure!(
+        cloud_root.is_dir(),
+        "Configured cloud sync folder is offline or missing"
+    );
+    let identity = crate::snapshot::ProjectIdentity::load(project_root)?;
+    let root = crate::snapshot::absolute_path(&resolve_cloud_backup_root(cloud_root))?;
+    let project = dunce::canonicalize(project_root)?;
+    anyhow::ensure!(
+        !root.starts_with(&project),
+        "Cloud archive directory must be outside the project"
+    );
+    let output = root.join(&identity.store_folder);
+    anyhow::ensure!(
+        !std::fs::symlink_metadata(&output).is_ok_and(|m| m.file_type().is_symlink()),
+        "Cloud project folder must not be a symlink"
+    );
+    std::fs::create_dir_all(&output)?;
+    crate::snapshot::atomic_json(&output.join("project.json"), &identity)?;
+    let destination = output.join(&snapshot.archive_name);
+    anyhow::ensure!(
+        crate::snapshot::absolute_path(archive)? != crate::snapshot::absolute_path(&destination)?,
+        "Cloud copy is the local archive itself"
+    );
+    let mut temp = tempfile::NamedTempFile::new_in(&output)?;
+    std::io::copy(&mut std::fs::File::open(archive)?, &mut temp)?;
+    temp.flush()?;
+    temp.as_file().sync_all()?;
+    temp.persist_noclobber(&destination)?;
+    Ok(destination)
 }
 
 /// Normalize a path (resolve, expand).
@@ -308,7 +253,8 @@ fn normalize_path(path: &Path) -> PathBuf {
 }
 
 /// Backup configuration loaded from project/global config.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(default)]
 pub struct BackupConfig {
     pub local_backup_path: Option<String>,
     pub cloud_path: Option<String>,
@@ -316,64 +262,41 @@ pub struct BackupConfig {
 }
 
 impl BackupConfig {
-    /// Load from project config file (.vibe/vv/backup.json).
-    pub fn load(project_root: &Path) -> Self {
-        let config_path = project_root.join(".vibe").join("vv").join("backup.json");
-        if config_path.exists() {
-            if let Ok(content) = std::fs::read_to_string(&config_path) {
-                if let Ok(map) =
-                    serde_json::from_str::<HashMap<String, serde_json::Value>>(&content)
-                {
-                    return Self {
-                        local_backup_path: map
-                            .get("local_backup_path")
-                            .and_then(|v| v.as_str())
-                            .map(String::from),
-                        cloud_path: map
-                            .get("cloud_path")
-                            .and_then(|v| v.as_str())
-                            .map(String::from),
-                        cloud_paths: map
-                            .get("cloud_paths")
-                            .and_then(|v| v.as_array())
-                            .map(|arr| {
-                                arr.iter()
-                                    .filter_map(|v| v.as_str().map(String::from))
-                                    .collect()
-                            })
-                            .unwrap_or_default(),
-                    };
-                }
+    fn read(path: &Path) -> Result<Self> {
+        use std::io::Read;
+        let file = match std::fs::File::open(path) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(e) => return Err(e.into()),
+        };
+        let mut bytes = Vec::new();
+        file.take(1024 * 1024 + 1).read_to_end(&mut bytes)?;
+        anyhow::ensure!(
+            bytes.len() <= 1024 * 1024,
+            "Backup configuration is too large"
+        );
+        Ok(serde_json::from_slice(&bytes)?)
+    }
+
+    /// Load explicit settings for editing without pinning an inherited global root.
+    pub fn load_project(project_root: &Path) -> Result<Self> {
+        Self::read(&project_root.join(".v-cli/vv/backup.json"))
+    }
+
+    /// Load effective settings; malformed configuration must not silently redirect saves.
+    pub fn load(project_root: &Path) -> Result<Self> {
+        let mut config = Self::load_project(project_root)?;
+        if config.local_backup_path.is_none() {
+            if let Some(path) = dirs::config_dir().map(|d| d.join("v-cli/vv_backup.json")) {
+                config.local_backup_path = Self::read(&path)?.local_backup_path;
             }
         }
-
-        // Also check global config
-        let global_path = dirs::config_dir().map(|d| d.join("vibe").join("vv_backup.json"));
-        if let Some(gp) = global_path {
-            if gp.exists() {
-                if let Ok(content) = std::fs::read_to_string(&gp) {
-                    if let Ok(map) =
-                        serde_json::from_str::<HashMap<String, serde_json::Value>>(&content)
-                    {
-                        return Self {
-                            local_backup_path: map
-                                .get("local_backup_path")
-                                .and_then(|v| v.as_str())
-                                .map(String::from),
-                            cloud_path: None,
-                            cloud_paths: Vec::new(),
-                        };
-                    }
-                }
-            }
-        }
-
-        Self::default()
+        Ok(config)
     }
 
     /// Save to project config file.
     pub fn save(&self, project_root: &Path) -> Result<()> {
-        let config_dir = project_root.join(".vibe").join("vv");
+        let config_dir = project_root.join(".v-cli").join("vv");
         std::fs::create_dir_all(&config_dir)?;
         let config_path = config_dir.join("backup.json");
         let mut map = serde_json::Map::new();
@@ -400,15 +323,14 @@ impl BackupConfig {
                 ),
             );
         }
-        let content = serde_json::to_string_pretty(&map)?;
-        std::fs::write(&config_path, content)?;
+        crate::snapshot::atomic_json(&config_path, &map)?;
         Ok(())
     }
 
     /// Save global backup config (local_backup_path).
     pub fn save_global(&self) -> Result<()> {
         if let Some(global_dir) = dirs::config_dir() {
-            let dir = global_dir.join("vibe");
+            let dir = global_dir.join("v-cli");
             std::fs::create_dir_all(&dir)?;
             let path = dir.join("vv_backup.json");
             let mut map = serde_json::Map::new();
@@ -418,8 +340,7 @@ impl BackupConfig {
                     serde_json::Value::String(lbp.clone()),
                 );
             }
-            let content = serde_json::to_string_pretty(&map)?;
-            std::fs::write(&path, content)?;
+            crate::snapshot::atomic_json(&path, &map)?;
         }
         Ok(())
     }

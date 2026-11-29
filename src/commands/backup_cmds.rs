@@ -23,23 +23,23 @@ pub async fn handle_backup(ui: &CliUi, action: Option<BackupAction>) -> Result<(
 
 async fn show_backup(ui: &CliUi, project_root: &std::path::Path) -> Result<()> {
     ui.section("Backup Configuration", "📁");
-    let bcfg = BackupConfig::load(project_root);
+    let bcfg = BackupConfig::load(project_root)?;
     let local_root = backup::resolve_local_backup_root(&bcfg);
     let cloud_root = backup::get_configured_cloud(&bcfg);
     let cloud_backup = cloud_root
         .as_ref()
         .map(|p| backup::resolve_cloud_backup_root(p));
     let managed = bcfg.managed_cloud_paths();
-    let initialized = SnapshotStore::vv_dir(project_root).exists();
+    let initialized = crate::snapshot::ProjectIdentity::path(project_root).is_file();
 
     ui.key_values(
         "Backup Paths",
         &[
             ("Project Dir", project_root.display().to_string()),
             (
-                "Project Snapshots",
+                "External Project Archives",
                 if initialized {
-                    SnapshotStore::snapshots_dir(project_root)
+                    SnapshotStore::snapshots_dir(project_root)?
                         .display()
                         .to_string()
                 } else {
@@ -92,17 +92,25 @@ async fn show_backup(ui: &CliUi, project_root: &std::path::Path) -> Result<()> {
 
 async fn set_local(ui: &CliUi, path: &str) -> Result<()> {
     ui.section("Set Local Backup", "📁");
-    let local_root = std::path::PathBuf::from(path);
+    let local_root = crate::snapshot::absolute_path(std::path::Path::new(path))?;
+    let project = dunce::canonicalize(env::current_dir()?)?;
+    anyhow::ensure!(
+        !local_root.starts_with(&project),
+        "Archive root must be outside the project"
+    );
     std::fs::create_dir_all(&local_root)?;
 
-    let mut bcfg = BackupConfig::default();
-    bcfg.local_backup_path = Some(local_root.display().to_string());
+    let bcfg = BackupConfig {
+        local_backup_path: Some(local_root.display().to_string()),
+        ..BackupConfig::default()
+    };
     bcfg.save_global()?;
 
     ui.success(&format!(
-        "Local backup directory set: {}",
+        "Global archive root set: {}",
         local_root.display()
     ));
+    ui.info("Existing ZIPs are not moved. Project-local settings and VV_ARCHIVE_ROOT take precedence. Copy your project archive folders to the new root before using it.");
     Ok(())
 }
 
@@ -114,7 +122,7 @@ async fn set_cloud(ui: &CliUi, project_root: &std::path::Path, path: &str) -> Re
         return Ok(());
     }
 
-    let mut bcfg = BackupConfig::load(project_root);
+    let mut bcfg = BackupConfig::load_project(project_root)?;
     bcfg.set_cloud_path(&cloud_path)?;
     bcfg.save(project_root)?;
 
@@ -126,7 +134,7 @@ async fn set_cloud(ui: &CliUi, project_root: &std::path::Path, path: &str) -> Re
 
 async fn cloud_list(ui: &CliUi, project_root: &std::path::Path) -> Result<()> {
     ui.section("Cloud Paths", "☁");
-    let bcfg = BackupConfig::load(project_root);
+    let bcfg = BackupConfig::load(project_root)?;
     let managed = bcfg.managed_cloud_paths();
     let detected = backup::detect_cloud_drives();
 
@@ -193,7 +201,7 @@ async fn cloud_select(ui: &CliUi, project_root: &std::path::Path) -> Result<()> 
         .interact()?;
 
     let (name, path) = &drives[selection];
-    let mut bcfg = BackupConfig::load(project_root);
+    let mut bcfg = BackupConfig::load_project(project_root)?;
     bcfg.set_cloud_path(path)?;
     bcfg.save(project_root)?;
 
@@ -205,7 +213,7 @@ async fn cloud_select(ui: &CliUi, project_root: &std::path::Path) -> Result<()> 
 
 async fn cloud_use(ui: &CliUi, project_root: &std::path::Path, target: &str) -> Result<()> {
     ui.section("Switch Cloud", "☁");
-    let mut bcfg = BackupConfig::load(project_root);
+    let mut bcfg = BackupConfig::load_project(project_root)?;
     if bcfg.managed_cloud_paths().is_empty() {
         ui.error("No managed cloud paths. Run `vv backup set-cloud <path>` first.");
         return Ok(());
@@ -229,7 +237,7 @@ async fn cloud_use(ui: &CliUi, project_root: &std::path::Path, target: &str) -> 
 
 async fn cloud_remove(ui: &CliUi, project_root: &std::path::Path, target: &str) -> Result<()> {
     ui.section("Remove Cloud Path", "☁");
-    let mut bcfg = BackupConfig::load(project_root);
+    let mut bcfg = BackupConfig::load_project(project_root)?;
     if bcfg.managed_cloud_paths().is_empty() {
         ui.error("No managed cloud paths to remove.");
         return Ok(());

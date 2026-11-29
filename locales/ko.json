@@ -1,8 +1,8 @@
 {
   "init_section": "초기화",
-  "created_vibe_dir": ".vibe/vv/ 디렉토리 생성됨",
-  "created_vibeignore": ".vibeignore 생성됨 (기본 규칙)",
-  "vibeignore_exists": ".vibeignore가 이미 존재합니다, 건너뜀",
+  "created_vibe_dir": ".v-cli/vv/ 디렉토리 생성됨",
+  "created_vibeignore": ".v-cli-ignore 생성됨 (기본 규칙)",
+  "vibeignore_exists": ".v-cli-ignore가 이미 존재합니다, 건너뜀",
   "select_backup_level": "백업 폴더 레벨 선택:",
   "level_current": "  0: {path} (현재 디렉토리)",
   "level_parent": "  1: {path} (상위 디렉토리)",

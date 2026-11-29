@@ -1,8 +1,8 @@
 {
   "init_section": "Initialize",
-  "created_vibe_dir": "Created .vibe/vv/ directory",
-  "created_vibeignore": "Created .vibeignore (default rules)",
-  "vibeignore_exists": ".vibeignore already exists, skipped",
+  "created_vibe_dir": "Created .v-cli/vv/ directory",
+  "created_vibeignore": "Created .v-cli-ignore (default rules)",
+  "vibeignore_exists": ".v-cli-ignore already exists, skipped",
   "select_backup_level": "Select backup folder level:",
   "level_current": "  0: {path} (current directory)",
   "level_parent": "  1: {path} (parent directory)",
@@ -87,5 +87,11 @@
   "unsupported_language": "Unsupported language: {language}. Use `vv lang --list` to see options.",
   "current_language": "Current language: {language}",
   "language_usage": "Use `vv lang <code>` to switch, or `vv lang --list` to see options.",
-  "language_save_failed": "Failed to save language setting: {error}"
+  "language_save_failed": "Failed to save language setting: {error}",
+  "largest_files_title": "Largest files to be saved (Top 5)",
+  "col_rank": "#",
+  "col_size": "SIZE",
+  "col_file": "FILE",
+  "save_confirm_prompt": "No abnormal file sizes found? Continue save? Enter y/N:",
+  "save_confirm_invalid": "Please manually enter y or N; other input will not perform any action."
 }

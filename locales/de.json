@@ -1,8 +1,8 @@
 {
   "init_section": "Initialisieren",
-  "created_vibe_dir": ".vibe/vv/ Verzeichnis erstellt",
-  "created_vibeignore": ".vibeignore erstellt (Standardregeln)",
-  "vibeignore_exists": ".vibeignore existiert bereits, übersprungen",
+  "created_vibe_dir": ".v-cli/vv/ Verzeichnis erstellt",
+  "created_vibeignore": ".v-cli-ignore erstellt (Standardregeln)",
+  "vibeignore_exists": ".v-cli-ignore existiert bereits, übersprungen",
   "select_backup_level": "Backup-Ordnerebene auswählen:",
   "level_current": "  0: {path} (aktuelles Verzeichnis)",
   "level_parent": "  1: {path} (übergeordnetes Verzeichnis)",

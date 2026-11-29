@@ -1,8 +1,8 @@
 {
   "init_section": "初始化",
-  "created_vibe_dir": "已创建 .vibe/vv/ 目录",
-  "created_vibeignore": "已创建 .vibeignore（默认规则）",
-  "vibeignore_exists": ".vibeignore 已存在，已跳过",
+  "created_vibe_dir": "已创建 .v-cli/vv/ 目录",
+  "created_vibeignore": "已创建 .v-cli-ignore（默认规则）",
+  "vibeignore_exists": ".v-cli-ignore 已存在，已跳过",
   "select_backup_level": "选择备份文件夹级别：",
   "level_current": "  0: {path}（当前目录）",
   "level_parent": "  1: {path}（父目录）",
@@ -87,5 +87,11 @@
   "unsupported_language": "不支持的语言：{language}。使用 `vv lang --list` 查看选项。",
   "current_language": "当前语言：{language}",
   "language_usage": "使用 `vv lang <code>` 切换，或使用 `vv lang --list` 查看选项。",
-  "language_save_failed": "保存语言设置失败：{error}"
+  "language_save_failed": "保存语言设置失败：{error}",
+  "largest_files_title": "待保存的单文件大小 Top 5",
+  "col_rank": "序号",
+  "col_size": "大小",
+  "col_file": "文件",
+  "save_confirm_prompt": "确认没有异常大小的文件并继续保存？请手动输入 y/N：",
+  "save_confirm_invalid": "请手动输入 y 或 N；其他输入不会执行任何操作。"
 }

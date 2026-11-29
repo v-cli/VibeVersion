@@ -1,11 +1,12 @@
 [package]
-name        = "vv"
-version     = "0.1.0"
+name        = "vibeversion"
+version     = "0.2.0-alpha.6"
 edition     = "2021"
 authors     = ["v-cli"]
 description = "VibeVersion (vv) - Zero-friction version management for any project"
 license     = "Apache-2.0"
-repository  = "https://github.com/v-cli/vv"
+repository  = "https://github.com/v-cli/VibeVersion"
+include     = ["/src/**", "/tests/**", "/locales/**", "/LICENSE", "/README.md", "/VERSION"]
 default-run = "vibeversion"
 
 [[bin]]
@@ -17,7 +18,7 @@ name = "vv"
 path = "src/main.rs"
 
 [dependencies]
-vibe-core = { git = "https://github.com/v-cli/vibe-core", branch = "main" }
+vibe-core = "=0.2.0-alpha.6"
 tokio     = { version = "1", features = ["full"] }
 clap      = { version = "4", features = ["derive"] }
 serde     = { version = "1", features = ["derive"] }
@@ -31,9 +32,13 @@ chrono    = { version = "0.4", features = ["serde"] }
 dirs      = "5"
 walkdir   = "2"
 zip       = "2.2"
-md-5      = "0.10"
 reqwest   = { version = "0.12", features = ["json"] }
 hex       = "0.4"
 dunce     = "1"
 dialoguer = "0.11"
 regex     = "1"
+wait-timeout = "0.2"
+sha2 = "0.10"
+uuid = { version = "1", features = ["v4"] }
+tempfile = "3"
+fs2 = "0.4"

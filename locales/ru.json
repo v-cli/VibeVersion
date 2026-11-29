@@ -1,8 +1,8 @@
 {
   "init_section": "Инициализация",
-  "created_vibe_dir": "Создан каталог .vibe/vv/",
-  "created_vibeignore": "Создан .vibeignore (правила по умолчанию)",
-  "vibeignore_exists": ".vibeignore уже существует, пропущено",
+  "created_vibe_dir": "Создан каталог .v-cli/vv/",
+  "created_vibeignore": "Создан .v-cli-ignore (правила по умолчанию)",
+  "vibeignore_exists": ".v-cli-ignore уже существует, пропущено",
   "select_backup_level": "Выберите уровень папки резервного копирования:",
   "level_current": "  0: {path} (текущий каталог)",
   "level_parent": "  1: {path} (родительский каталог)",

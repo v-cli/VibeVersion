@@ -11,30 +11,20 @@ pub struct VvConfig {
     #[serde(default = "default_language")]
     pub language: String,
 
-    /// Directory where version snapshots are stored.
-    #[serde(default = "default_snapshot_dir")]
-    pub snapshot_dir: String,
-
-    /// Whether to auto-detect and apply .vibeignore rules.
+    /// Whether to auto-detect and apply ignore rules.
     #[serde(default = "default_true")]
     pub use_ignore_rules: bool,
 
     /// Maximum number of file entries per snapshot.
     pub max_files_per_snapshot: Option<usize>,
-
-    /// Backup folder level (0=current dir, 1=parent, 2=grandparent).
-    #[serde(default = "default_backup_level")]
-    pub backup_level: u8,
 }
 
 impl Default for VvConfig {
     fn default() -> Self {
         Self {
             language: default_language(),
-            snapshot_dir: default_snapshot_dir(),
             use_ignore_rules: default_true(),
             max_files_per_snapshot: None,
-            backup_level: default_backup_level(),
         }
     }
 }
@@ -43,16 +33,8 @@ fn default_language() -> String {
     "en".to_string()
 }
 
-fn default_snapshot_dir() -> String {
-    ".vibe/vv/snapshots".to_string()
-}
-
 fn default_true() -> bool {
     true
-}
-
-fn default_backup_level() -> u8 {
-    0
 }
 
 /// Get the current language from project/global config, explicit env, or default.

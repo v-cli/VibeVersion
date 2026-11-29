@@ -16,6 +16,22 @@ use clap::{Parser, Subcommand};
     help_template = "{before-help}{about-with-newline}\n{usage-heading} {usage}\n\n{all-args}{after-help}"
 )]
 pub struct Cli {
+    /// Emit a Protocol v1 JSON result.
+    #[arg(long, global = true)]
+    pub json: bool,
+
+    /// Disable prompts for GUI and automation callers.
+    #[arg(long, global = true)]
+    pub non_interactive: bool,
+
+    /// Disable ANSI decoration.
+    #[arg(long, global = true)]
+    pub no_color: bool,
+
+    /// Correlation identifier supplied by the caller.
+    #[arg(long, global = true)]
+    pub request_id: Option<String>,
+
     #[command(subcommand)]
     pub command: Option<Command>,
 
@@ -27,6 +43,9 @@ pub struct Cli {
 /// Available subcommands.
 #[derive(Subcommand, Debug)]
 pub enum Command {
+    /// Describe the Protocol v1 command surface.
+    Capabilities,
+
     /// Initialize vv in the current project.
     Init {
         /// Specify cloud sync directory path.
@@ -38,7 +57,7 @@ pub enum Command {
         local: Option<String>,
     },
 
-    /// Save the current project as a new version (alias: snap).
+    /// Save the current project and update VERSION after local success (alias: snap).
     Save {
         /// Version tag (e.g. "1.0.0", "v2.1.3").
         #[arg(short, long)]
@@ -47,9 +66,17 @@ pub enum Command {
         /// Snapshot description / message.
         #[arg(short, long)]
         message: Option<String>,
+
+        /// Skip configured hooks for this save.
+        #[arg(long)]
+        no_hooks: bool,
+
+        /// Approve the displayed save scope without prompting.
+        #[arg(short, long)]
+        yes: bool,
     },
 
-    /// Record a version snapshot (alias for save).
+    /// Save a version and update VERSION (alias for save).
     Snap {
         /// Version tag (e.g. "1.0.0", "v2.1.3").
         #[arg(short, long)]
@@ -58,12 +85,23 @@ pub enum Command {
         /// Snapshot description / message.
         #[arg(short, long)]
         message: Option<String>,
+
+        /// Skip configured hooks for this snapshot.
+        #[arg(long)]
+        no_hooks: bool,
+
+        /// Approve the displayed save scope without prompting.
+        #[arg(short, long)]
+        yes: bool,
     },
 
-    /// List recorded version snapshots.
+    /// List all projects in the external archive library.
+    Projects,
+
+    /// List recorded version snapshots (metadata only; does not verify file contents).
     List {
         /// Maximum number of entries to display (<= 0 shows all).
-        #[arg(short = 'n', long, default_value = "20")]
+        #[arg(short = 'n', long, default_value = "10")]
         limit: i32,
 
         /// Filter by description or version ID keyword.
@@ -77,20 +115,29 @@ pub enum Command {
         /// Filter versions before this date (YYYY-MM or YYYY-MM-DD).
         #[arg(long)]
         until: Option<String>,
+
+        /// Scan ZIP manifests and rebuild the external index.
+        #[arg(long)]
+        rescan: bool,
+
+        /// Read a specific project archive folder without the original project.
+        #[arg(long)]
+        store: Option<std::path::PathBuf>,
     },
 
-    /// Restore files from a specific version.
+    /// Restore a version or standalone ZIP into a new/empty directory.
     Restore {
         /// Version ID to restore.
-        version_id: String,
+        #[arg(required_unless_present = "archive", conflicts_with = "archive")]
+        version_id: Option<String>,
 
-        /// Restore to a specific directory (default: creates a new directory).
+        /// Restore a self-contained ZIP without any project metadata.
+        #[arg(long)]
+        archive: Option<std::path::PathBuf>,
+
+        /// Restore to a new or empty directory (default: creates a sibling).
         #[arg(long = "dir")]
         target_dir: Option<String>,
-
-        /// Clean the target directory before restoring.
-        #[arg(long)]
-        clean: bool,
     },
 
     /// View the current project status.
@@ -202,6 +249,12 @@ pub enum Command {
         copy_answer: bool,
     },
 
+    /// Manage shell hooks.
+    Hook {
+        #[command(subcommand)]
+        action: HookAction,
+    },
+
     /// View and manage backup locations.
     Backup {
         #[command(subcommand)]
@@ -220,6 +273,33 @@ pub enum ConfigAction {
         key: String,
         /// Configuration value.
         value: String,
+    },
+}
+
+/// Subcommands for `vv hook`.
+#[derive(Subcommand, Debug)]
+pub enum HookAction {
+    /// Display configured hooks.
+    List,
+    /// Append a hook command to an event.
+    Add {
+        /// Event name: after-save or after-restore.
+        event: String,
+        /// Shell command to run.
+        #[arg(num_args = 1.., trailing_var_arg = true)]
+        cmd: Vec<String>,
+    },
+    /// Remove a hook command by 1-based index.
+    Remove {
+        /// Event name: after-save or after-restore.
+        event: String,
+        /// 1-based hook index.
+        index: usize,
+    },
+    /// Run configured hooks for the latest version metadata.
+    Run {
+        /// Event name: after-save or after-restore.
+        event: String,
     },
 }
 

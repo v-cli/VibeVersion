@@ -9,11 +9,17 @@ mod cli;
 mod commands;
 mod config;
 mod error;
+mod hooks;
 mod i18n;
 mod snapshot;
+mod version_file;
 
 use anyhow::Result;
 use clap::Parser;
+use serde_json::{json, Value};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const TOOL_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[tokio::main]
 pub async fn main_entry() -> Result<()> {
@@ -25,8 +31,57 @@ pub async fn main_entry() -> Result<()> {
         )
         .init();
 
-    // Parse CLI arguments
-    let args = cli::Cli::parse();
+    // Parse CLI arguments with preprocessing for the list subcommand
+    let mut raw_args: Vec<String> = std::env::args().collect();
+    if raw_args.get(1).map(|s| s.as_str()) == Some("list") {
+        let mut new_args = Vec::new();
+        new_args.push(raw_args[0].clone());
+        new_args.push(raw_args[1].clone());
+
+        for arg in raw_args.into_iter().skip(2) {
+            let mut chars = arg.chars();
+            let mut dash_count = 0;
+            while let Some(c) = chars.clone().next() {
+                if c == '-' || c == '—' || c == '–' {
+                    chars.next();
+                    dash_count += 1;
+                } else {
+                    break;
+                }
+            }
+            if dash_count > 0 {
+                let remaining: String = chars.collect();
+                if !remaining.is_empty() {
+                    if remaining.chars().all(|c| c.is_ascii_digit()) {
+                        new_args.push("-n".to_string());
+                        new_args.push(remaining);
+                        continue;
+                    } else if remaining.eq_ignore_ascii_case("all") {
+                        new_args.push("-n".to_string());
+                        new_args.push("0".to_string());
+                        continue;
+                    }
+                }
+            }
+            new_args.push(arg);
+        }
+        raw_args = new_args;
+    }
+
+    let args = cli::Cli::parse_from(raw_args);
+
+    if matches!(args.command, Some(cli::Command::Capabilities)) {
+        return print_capabilities(args.request_id.as_deref());
+    }
+
+    if args.non_interactive
+        && matches!(
+            &args.command,
+            Some(cli::Command::Save { yes: false, .. } | cli::Command::Snap { yes: false, .. })
+        )
+    {
+        anyhow::bail!("Non-interactive saves require explicit --yes approval");
+    }
 
     // Initialize UI from vibe-core
     let ui = vibe_core::ui::CliUi::new(Some("VV"));
@@ -54,5 +109,89 @@ pub async fn main_entry() -> Result<()> {
     // Dispatch to command handler
     commands::dispatch(args.command.unwrap(), &ui).await?;
 
+    Ok(())
+}
+
+fn print_capabilities(request_id: Option<&str>) -> Result<()> {
+    let schema = |properties: Value, required: Vec<&str>| {
+        json!({
+            "type": "object",
+            "properties": properties,
+            "required": required,
+            "additionalProperties": false
+        })
+    };
+    let command = |name: &str, read_only: bool, supports_dry_run: bool, arguments_schema: Value| {
+        json!({
+            "name": name,
+            "readOnly": read_only,
+            "supportsDryRun": supports_dry_run,
+            "supportsStream": false,
+            "supportsCancel": false,
+            "argumentsSchema": arguments_schema,
+            "riskLevel": if read_only { "low" } else { "high" },
+            "requiresProject": name != "capabilities",
+            "requiresNetwork": false,
+            "requiresIdentity": false
+        })
+    };
+    let data = json!({
+        "protocolVersion": "1.0",
+        "tool": "vv",
+        "toolVersion": TOOL_VERSION,
+        "commands": [
+            command("status", true, false, schema(json!({}), vec![])),
+            command("list", true, false, schema(json!({
+                "limit": {"type": "integer"},
+                "search": {"type": "string"},
+                "since": {"type": "string"},
+                "until": {"type": "string"}
+            }), vec![])),
+            command("show", true, false, schema(json!({
+                "version": {"type": "string"}
+            }), vec!["version"])),
+            command("diff", true, false, schema(json!({
+                "versionA": {"type": "string"},
+                "versionB": {"type": "string"}
+            }), vec![]))
+        ],
+        "dependencies": [],
+        "storage": {
+            "format": "self-contained-zip",
+            "manifestSchemaVersion": 2,
+            "authoritative": "externalArchives",
+            "defaultRoot": "systemDocuments/VibeVersions",
+            "index": "rebuildableCache",
+            "projectLocalHistory": false,
+            "standaloneRestore": true,
+            "restoreExistingTarget": "emptyOnly",
+            "legacyFormatsSupported": false
+        },
+        "minimumGuiVersion": "0.1.0"
+    });
+    print_protocol_result(request_id, data)
+}
+
+fn print_protocol_result(request_id: Option<&str>, data: Value) -> Result<()> {
+    let generated_id = format!(
+        "vv-{}",
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    );
+    println!(
+        "{}",
+        serde_json::to_string(&json!({
+            "protocolVersion": "1.0",
+            "tool": "vv",
+            "toolVersion": TOOL_VERSION,
+            "requestId": request_id.unwrap_or(&generated_id),
+            "ok": true,
+            "data": data,
+            "warnings": [],
+            "error": Value::Null
+        }))?
+    );
     Ok(())
 }

@@ -1,8 +1,8 @@
 {
   "init_section": "初期化",
-  "created_vibe_dir": ".vibe/vv/ ディレクトリを作成しました",
-  "created_vibeignore": ".vibeignore を作成しました（デフォルトルール）",
-  "vibeignore_exists": ".vibeignore は既に存在します、スキップしました",
+  "created_vibe_dir": ".v-cli/vv/ ディレクトリを作成しました",
+  "created_vibeignore": ".v-cli-ignore を作成しました（デフォルトルール）",
+  "vibeignore_exists": ".v-cli-ignore は既に存在します、スキップしました",
   "select_backup_level": "バックアップフォルダレベルを選択:",
   "level_current": "  0: {path} (現在のディレクトリ)",
   "level_parent": "  1: {path} (親ディレクトリ)",
