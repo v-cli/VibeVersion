@@ -1,6 +1,6 @@
 [package]
 name        = "vibeversion"
-version     = "0.2.0-alpha.6"
+version     = "0.2.0-alpha.7"
 edition     = "2021"
 authors     = ["v-cli"]
 description = "VibeVersion (vv) - Zero-friction version management for any project"
