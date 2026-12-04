@@ -11,7 +11,10 @@ mod config;
 mod error;
 mod hooks;
 mod i18n;
+mod managed;
 mod snapshot;
+mod update;
+mod update_error;
 mod version_file;
 
 use anyhow::Result;
@@ -23,14 +26,6 @@ const TOOL_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[tokio::main]
 pub async fn main_entry() -> Result<()> {
-    // Initialize logging
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::from_default_env()
-                .add_directive("vv=info".parse().unwrap()),
-        )
-        .init();
-
     // Parse CLI arguments with preprocessing for the list subcommand
     let mut raw_args: Vec<String> = std::env::args().collect();
     if raw_args.get(1).map(|s| s.as_str()) == Some("list") {
@@ -74,6 +69,17 @@ pub async fn main_entry() -> Result<()> {
         return print_capabilities(args.request_id.as_deref());
     }
 
+    if let Some(cli::Command::Update(update)) = &args.command {
+        return run_update(update, args.json, args.request_id.as_deref());
+    }
+
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::from_default_env()
+                .add_directive("vv=info".parse().unwrap()),
+        )
+        .init();
+
     if args.non_interactive
         && matches!(
             &args.command,
@@ -110,6 +116,33 @@ pub async fn main_entry() -> Result<()> {
     commands::dispatch(args.command.unwrap(), &ui).await?;
 
     Ok(())
+}
+
+fn run_update(args: &cli::UpdateArgs, machine: bool, request_id: Option<&str>) -> Result<()> {
+    let result = if args.check {
+        update::check()
+    } else {
+        managed::execute(args)
+    };
+    match result {
+        Ok(data) if machine => print_protocol_result(request_id, data),
+        Ok(data) => {
+            println!("{}", serde_json::to_string_pretty(&data)?);
+            Ok(())
+        }
+        Err(error) if machine => {
+            print_envelope(
+                request_id,
+                Value::Null,
+                json!({
+                    "code": error.code.as_str(), "message": error.message,
+                    "retryable": error.retryable, "details": {}
+                }),
+            )?;
+            std::process::exit(1);
+        }
+        Err(error) => Err(error.into()),
+    }
 }
 
 fn print_capabilities(request_id: Option<&str>) -> Result<()> {
@@ -156,6 +189,13 @@ fn print_capabilities(request_id: Option<&str>) -> Result<()> {
             }), vec![]))
         ],
         "dependencies": [],
+        "releaseManagement": {
+            "readOnlyCheck": "update --check",
+            "checkRequiresNetwork": true,
+            "requiresProject": false,
+            "requiresIdentity": false,
+            "networkByDefault": false
+        },
         "storage": {
             "format": "self-contained-zip",
             "manifestSchemaVersion": 2,
@@ -173,6 +213,10 @@ fn print_capabilities(request_id: Option<&str>) -> Result<()> {
 }
 
 fn print_protocol_result(request_id: Option<&str>, data: Value) -> Result<()> {
+    print_envelope(request_id, data, Value::Null)
+}
+
+fn print_envelope(request_id: Option<&str>, data: Value, error: Value) -> Result<()> {
     let generated_id = format!(
         "vv-{}",
         SystemTime::now()
@@ -187,10 +231,10 @@ fn print_protocol_result(request_id: Option<&str>, data: Value) -> Result<()> {
             "tool": "vv",
             "toolVersion": TOOL_VERSION,
             "requestId": request_id.unwrap_or(&generated_id),
-            "ok": true,
+            "ok": error.is_null(),
             "data": data,
             "warnings": [],
-            "error": Value::Null
+            "error": error
         }))?
     );
     Ok(())

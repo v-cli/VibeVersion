@@ -2,20 +2,17 @@
 
 VibeVersion saves and restores project versions as self-contained ZIP archives outside the project. It does not require Git or write snapshot contents back into the project.
 
-## Installation and development
+## Install and update
 
-Once the release is published, install both `vv` and `vibeversion` with:
+[GitHub Releases](https://github.com/v-cli/VibeVersion/releases) carries signed managed packages for Linux GNU x64 (`.tar.gz`, built and tested on Ubuntu 22.04) and Windows MSVC x64 (`.zip`, tested on Windows Server 2022). Both include `vv` and `vibeversion`. Verification and managed operations use Python 3.9+ and a recent GitHub CLI (`gh`); no Rust toolchain is required to install a release. The signature is GitHub Actions build provenance, not Windows code signing.
 
-```sh
-cargo install vibeversion --version 0.2.0-alpha.6 --locked
-vv --version
-```
+1. Download the archive for your platform, `release.json` and `release.json.sigstore.json` into one directory. Obtain the tag's full commit SHA independently from the GitHub repository, not the downloaded manifest.
+2. From a trusted tag checkout, verify that directory **before extracting or running anything**: `python3 scripts/release.py verify ./bundle --managed --target x86_64-unknown-linux-gnu --version <version> --commit <full-sha>`. On Windows use `python` and target `x86_64-pc-windows-msvc`.
+3. Extract the verified archive to a separate temporary directory. Run its `vv` (Windows: `vv.exe`) with `update --install-root <new-user-owned-directory> --from <bundle-directory> --to <version> --commit <full-sha> --yes`. Add the new root's `bin` directory to your user PATH, or run from it directly. To uninstall, remove that root and its PATH entry; your project files and snapshots are stored separately.
 
-The manifest uses the registry version of `vibe-core`. For development in the family checkout before publication, select the sibling source explicitly:
+`vv update --check` only queries the official release list; `vv update --online --yes` verifies and upgrades an active managed installation. `vv update --rollback --yes` restores the previous version without contacting GitHub. Ordinary startup does not check for updates. Alpha installs use the preview channel; a GitHub Latest badge does not make an alpha eligible for stable clients. Source builds and manually copied binaries are not silently taken over.
 
-```sh
-cargo --config ../.cargo/local-cores.toml test --locked
-```
+For source development, `cargo build --release --locked --bins` uses the tracked lockfile and a fixed commit from the official `vibe-core` repository. This is not a crates.io release.
 
 ## Save and restore
 
