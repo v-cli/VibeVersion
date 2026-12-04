@@ -102,26 +102,34 @@ fn failed(o: Output) -> String {
 }
 
 #[test]
-fn save_is_external_zip_only_and_default_root_is_documents() {
+fn save_is_external_zip_only() {
     let f = Fixture::new();
-    let config = f.root.path().join("config");
-    fs::create_dir(&config).unwrap();
-    fs::write(
-        config.join("user-dirs.dirs"),
-        "XDG_DOCUMENTS_DIR=\"$HOME/Documents\"\n",
-    )
-    .unwrap();
+    // Linux honors isolated XDG user dirs. Windows/macOS query the platform's
+    // actual Documents folder, so use the isolated library override there.
+    #[cfg(target_os = "linux")]
+    let library = {
+        let config = f.root.path().join("config");
+        fs::create_dir(&config).unwrap();
+        fs::write(
+            config.join("user-dirs.dirs"),
+            "XDG_DOCUMENTS_DIR=\"$HOME/Documents\"\n",
+        )
+        .unwrap();
+        f.root.path().join("Documents/VibeVersions")
+    };
+    #[cfg(not(target_os = "linux"))]
+    let library = f.library.clone();
     for args in [
         &["init"][..],
         &["save", "-t", "one", "-m", "test", "-y", "--no-hooks"][..],
     ] {
         let mut cmd = f.command(&f.project);
+        #[cfg(target_os = "linux")]
         cmd.env_remove("VV_ARCHIVE_ROOT");
         success(cmd.args(args).output().unwrap());
     }
     assert!(!f.project.join(".v-cli/vv/versions.json").exists());
     assert!(!f.project.join(".v-cli/vv/snapshots").exists());
-    let library = f.root.path().join("Documents/VibeVersions");
     assert!(library.is_dir());
     let store = fs::read_dir(library)
         .unwrap()
