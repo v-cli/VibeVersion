@@ -10,7 +10,8 @@ docs/
 
 # Rust build artifacts
 target/
-Cargo.lock
+/dist/
+__pycache__/
 
 # Runtime data
 *.db

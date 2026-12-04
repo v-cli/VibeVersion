@@ -11,7 +11,7 @@ use vibe_core::ui::CliUi;
 /// Dispatch a parsed CLI command to its handler.
 pub async fn dispatch(command: Command, ui: &CliUi) -> Result<()> {
     match command {
-        Command::Capabilities => unreachable!("capabilities handled before dispatch"),
+        Command::Capabilities | Command::Update(_) => unreachable!("handled before dispatch"),
         Command::Init { cloud, local } => core_cmds::handle_init(ui, cloud, local).await,
         Command::Save {
             tag,

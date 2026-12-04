@@ -6,7 +6,7 @@ authors     = ["v-cli"]
 description = "VibeVersion (vv) - Zero-friction version management for any project"
 license     = "Apache-2.0"
 repository  = "https://github.com/v-cli/VibeVersion"
-include     = ["/src/**", "/tests/**", "/locales/**", "/LICENSE", "/README.md", "/VERSION"]
+include     = ["/src/**", "/tests/**", "/locales/**", "/LICENSE", "/README.md", "/VERSION", "/scripts/managed.py", "/scripts/online.py", "/scripts/release.py"]
 default-run = "vibeversion"
 
 [[bin]]
@@ -42,3 +42,10 @@ sha2 = "0.10"
 uuid = { version = "1", features = ["v4"] }
 tempfile = "3"
 fs2 = "0.4"
+semver = "1"
+ureq = { version = "3.5", default-features = false, features = ["rustls"] }
+
+# The matching core is not available from crates.io. For binary builds use the
+# official immutable commit; remove the patch and relock before a registry publish.
+[patch.crates-io]
+vibe-core = { git = "https://github.com/v-cli/vibe-core.git", rev = "734a52f161b105323369ccfb397799e3379fabc5" }

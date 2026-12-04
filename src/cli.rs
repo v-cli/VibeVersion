@@ -4,7 +4,8 @@
 //! - init, save/snap, list, restore, status, delete, clean, diff, config, lang, ask
 //! - backup (show, set-local, set-cloud, cloud-list, cloud-select, cloud-use, cloud-remove)
 
-use clap::{Parser, Subcommand};
+use clap::{ArgGroup, Args, Parser, Subcommand};
+use std::path::PathBuf;
 
 /// VibeVersion (vv) - Zero-friction version management for any project.
 #[derive(Parser, Debug)]
@@ -40,11 +41,46 @@ pub struct Cli {
     pub fallback_args: Vec<String>,
 }
 
+#[derive(Debug, Args)]
+#[command(group(ArgGroup::new("operation").required(true).args(["check", "from", "rollback", "online"])))]
+pub struct UpdateArgs {
+    /// Query official releases without installing.
+    #[arg(long)]
+    pub check: bool,
+    /// Use a local signed release directory (provenance verification may contact GitHub).
+    #[arg(long, requires_all = ["to", "commit", "yes"])]
+    pub from: Option<PathBuf>,
+    /// Expected version from the trusted release tag.
+    #[arg(long, requires = "from")]
+    pub to: Option<String>,
+    /// Full commit SHA obtained independently from the bundle.
+    #[arg(long, requires = "from")]
+    pub commit: Option<String>,
+    /// Create a new private managed root (never overwrite an existing directory).
+    #[arg(long, requires = "from")]
+    pub install_root: Option<PathBuf>,
+    /// Restore the previous managed version without network access.
+    #[arg(long, requires = "yes")]
+    pub rollback: bool,
+    /// Check, verify and install a newer official release.
+    #[arg(long, requires = "yes")]
+    pub online: bool,
+    /// Explicitly accept main-branch rehearsal provenance for local operations.
+    #[arg(long, requires = "yes", conflicts_with_all = ["check", "online"])]
+    pub rehearsal: bool,
+    /// Explicitly approve a managed operation.
+    #[arg(long, conflicts_with = "check")]
+    pub yes: bool,
+}
+
 /// Available subcommands.
 #[derive(Subcommand, Debug)]
 pub enum Command {
     /// Describe the Protocol v1 command surface.
     Capabilities,
+
+    /// Check official releases or explicitly manage a signed installation.
+    Update(UpdateArgs),
 
     /// Initialize vv in the current project.
     Init {
