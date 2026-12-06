@@ -119,13 +119,20 @@ pub async fn main_entry() -> Result<()> {
 }
 
 fn run_update(args: &cli::UpdateArgs, machine: bool, request_id: Option<&str>) -> Result<()> {
-    let result = if args.check {
-        update::check()
+    if args.check {
+        print_update(update::check(), machine, request_id)
     } else {
-        managed::execute(args)
-    };
+        print_update(managed::execute(args), machine, request_id)
+    }
+}
+
+fn print_update(
+    result: update_error::Result<impl serde::Serialize>,
+    machine: bool,
+    request_id: Option<&str>,
+) -> Result<()> {
     match result {
-        Ok(data) if machine => print_protocol_result(request_id, data),
+        Ok(data) if machine => print_protocol_result(request_id, serde_json::to_value(data)?),
         Ok(data) => {
             println!("{}", serde_json::to_string_pretty(&data)?);
             Ok(())

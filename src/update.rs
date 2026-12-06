@@ -1,8 +1,7 @@
 //! Explicit release discovery only. Published tags are not install authority.
 use crate::update_error::{Error, ErrorCode, Result};
 use semver::Version;
-use serde::Deserialize;
-use serde_json::{json, Value};
+use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 use ureq::Agent;
 
@@ -122,20 +121,37 @@ fn discover(current: &Version, endpoint: &str) -> Result<Option<Version>> {
     ))
 }
 
-fn report(current: &Version, latest: Option<&Version>) -> Value {
+#[derive(Serialize)]
+pub(super) struct CheckReport {
+    current: String,
+    latest: Option<String>,
+    channel: &'static str,
+    source: &'static str,
+    status: &'static str,
+    installed: bool,
+}
+
+fn report(current: &Version, latest: Option<&Version>) -> CheckReport {
     let status = match latest {
         Some(version) if version.cmp_precedence(current).is_gt() => "updateAvailable",
         Some(_) => "upToDate",
         None => "noEligibleRelease",
     };
-    json!({
-        "current":current.to_string(), "latest":latest.map(ToString::to_string),
-        "channel":if current.pre.is_empty() { "stable" } else { "preview" },
-        "source":"github", "status":status, "installed":false
-    })
+    CheckReport {
+        current: current.to_string(),
+        latest: latest.map(ToString::to_string),
+        channel: if current.pre.is_empty() {
+            "stable"
+        } else {
+            "preview"
+        },
+        source: "github",
+        status,
+        installed: false,
+    }
 }
 
-pub(super) fn check() -> Result<Value> {
+pub(super) fn check() -> Result<CheckReport> {
     let current = Version::parse(crate::TOOL_VERSION).expect("Cargo package SemVer");
     let latest = discover(&current, RELEASES)?;
     Ok(report(&current, latest.as_ref()))
@@ -144,6 +160,7 @@ pub(super) fn check() -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::{json, Value};
     use std::{
         io::{BufRead, BufReader, Write},
         net::TcpListener,
@@ -199,7 +216,7 @@ mod tests {
         let result = discover(&current, &endpoint);
         let listener = server.join().unwrap();
         assert!(matches!(listener.accept(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock));
-        result.map(|latest| report(&current, latest.as_ref()))
+        result.map(|latest| serde_json::to_value(report(&current, latest.as_ref())).unwrap())
     }
 
     fn release(tag: &str, draft: bool, prerelease: bool) -> Value {
@@ -248,6 +265,23 @@ mod tests {
         assert_eq!(final_release["status"], "updateAvailable");
         let newer_local = fixture("1.0.1", vec![(200, json!(rows).to_string())]).unwrap();
         assert_eq!(newer_local["status"], "upToDate");
+    }
+
+    #[test]
+    fn current_preview_has_the_same_pretty_shape_as_acf() {
+        let version = Version::parse("1.0.0-alpha.1").unwrap();
+        let report = report(&version, Some(&version));
+        assert_eq!(
+            serde_json::to_string_pretty(&report).unwrap(),
+            r#"{
+  "current": "1.0.0-alpha.1",
+  "latest": "1.0.0-alpha.1",
+  "channel": "preview",
+  "source": "github",
+  "status": "upToDate",
+  "installed": false
+}"#
+        );
     }
 
     #[test]
